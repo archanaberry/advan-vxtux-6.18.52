@@ -2103,7 +2103,20 @@ void tcp_chrono_stop(struct sock *sk, const enum tcp_chrono type);
 /* VXTux 6.18 backport: vendor-only stubs (function removed in 6.18) */
 static inline unsigned int tcp_dst_advmss(const struct dst_entry *dst)
 {
-	return dst_metric_raw(dst, RTAX_ADVMSS);
+	/* VXTux fix: the original stub returned only the RTAX_ADVMSS metric and
+	 * dropped the upstream MTU fallback.  On a guest route that metric is 0,
+	 * so tcp_connect_init() passed mss == 0 to tcp_select_initial_window(),
+	 * and rounddown(space, 0) (bitwise AND with 0) made tp->rcv_wnd 0 ->
+	 * every outbound SYN advertised a zero window and no peer ever sent
+	 * payload data.  Fall back to the path MTU minus the TCP/IPv4 headers,
+	 * which is what upstream does. */
+	unsigned int mss = dst_metric_raw(dst, RTAX_ADVMSS);
+
+	if (!mss)
+		mss = dst4_mtu(dst) - sizeof(struct tcphdr) - sizeof(struct iphdr);
+	if (mss < 536)
+		mss = 536;
+	return mss;
 }
 
 /* VXTux 6.18 backport fix: this header previously carried a

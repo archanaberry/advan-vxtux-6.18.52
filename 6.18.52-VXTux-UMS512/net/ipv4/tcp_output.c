@@ -4090,6 +4090,11 @@ static void tcp_connect_init(struct sock *sk)
 	if (!tp->window_clamp)
 		WRITE_ONCE(tp->window_clamp, dst_metric(dst, RTAX_WINDOW));
 	tp->advmss = tcp_mss_clamp(tp, tcp_dst_advmss(dst));
+	/* VXTux fix: never hand mss == 0 to tcp_select_initial_window(); Linux's
+	 * rounddown(x, 0) is a bitwise AND, so a zero mss zeroed tp->rcv_wnd and
+	 * made every outbound SYN advertise a zero window. */
+	if (!tp->advmss)
+		tp->advmss = TCP_MSS_DEFAULT;
 
 	tcp_initialize_rcv_mss(sk);
 
